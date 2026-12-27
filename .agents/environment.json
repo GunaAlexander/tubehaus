@@ -1,0 +1,3 @@
+{
+  "install": "python3 -m pip install --quiet --no-input pycryptodomex==3.24.2 && npm install --no-save --no-package-lock --silent esbuild@0.25.12"
+}
