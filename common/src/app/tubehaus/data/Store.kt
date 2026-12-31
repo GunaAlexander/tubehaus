@@ -150,11 +150,13 @@ class Store(dir: Path) {
     val stats = JsonFile(dir / "stats.json", WatchStats.serializer(), WatchStats(), scope)
     /** the music tab's recent songs, searches and pages */
     val music = JsonFile(dir / "music.json", MusicData.serializer(), MusicData(), scope)
+    /** the active video playlist/queue for ResumeCard across restarts */
+    val resumeQueue = JsonFile(dir / "resume.json", ResumeQueue.serializer(), ResumeQueue(), scope)
     val people = JsonFile(dir / "people.json", People.serializer(), People(), scope)
     private val base = dir
     /** what each person has of their own; the channel pictures stay shared */
     private val own get() = listOf(lib to "library.json", taste to "taste.json", settings to "settings.json", profiles to "profiles.json",
-        queue to "sync-queue.json", stats to "stats.json", music to "music.json", ownTaste to "taste-own.json")
+        queue to "sync-queue.json", stats to "stats.json", music to "music.json", ownTaste to "taste-own.json", resumeQueue to "resume.json")
     private fun folder(id: String) = base / "people" / id
 
     /**
@@ -206,7 +208,7 @@ class Store(dir: Path) {
 
     fun flush() {
         lib.flushNow(); taste.flushNow(); settings.flushNow(); profiles.flushNow(); queue.flushNow(); avatars.flushNow()
-        stats.flushNow(); music.flushNow(); ownTaste.flushNow()
+        stats.flushNow(); music.flushNow(); ownTaste.flushNow(); resumeQueue.flushNow()
     }
 
     companion object {
@@ -431,6 +433,7 @@ class Store(dir: Path) {
         // what was watched when goes too, and the music tab's recent songs
         stats.update { WatchStats() }
         music.update { it.copy(recent = emptyList(), searches = emptyList()) }
+        resumeQueue.reset()
     }
 
     /**
@@ -439,7 +442,7 @@ class Store(dir: Path) {
      */
     fun eraseAll() {
         val keep = settings.value.let { Triple(it.lang, it.region, it.dark) }
-        for (f in listOf(lib, taste, profiles, ownTaste, queue, stats, music, avatars, settings)) f.reset()
+        for (f in listOf(lib, taste, profiles, ownTaste, queue, stats, music, avatars, settings, resumeQueue)) f.reset()
         settings.update { it.copy(lang = keep.first, region = keep.second, dark = keep.third) }
         settings.flushNow()
     }

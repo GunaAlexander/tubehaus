@@ -138,6 +138,12 @@ interface Platform {
     val canVpnSettings: Boolean get() = false
     fun openVpnSettings() {}
 
+    /** Android: keeps the lightweight boot-resume state in sync with Settings.resumeAfterBoot */
+    fun syncBootResume(on: Boolean) {}
+    /** Android: whether "Display over other apps" (SYSTEM_ALERT_WINDOW) is granted for auto-opening after boot */
+    fun hasOverlayPermission(): Boolean = false
+    fun openOverlaySettings() {}
+
     /** the device's own translation (iOS 18+, macOS 26+): a "Translate" link under each comment; false hides it */
     val canTranslate: Boolean get() = false
     /** translates [text] into [target] (e.g. "ko") on the device */

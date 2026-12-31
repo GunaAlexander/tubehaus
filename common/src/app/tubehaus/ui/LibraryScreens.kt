@@ -533,7 +533,7 @@ fun PlaylistsScreen(app: AppState) {
 
 /** a playlist as YouTube draws one: its first picture with a stack behind it, the count, the name */
 @Composable
-private fun PlaylistTile(app: AppState, id: String, title: String, items: List<app.tubehaus.data.Meta>, modifier: Modifier) {
+internal fun PlaylistTile(app: AppState, id: String, title: String, items: List<Meta>, modifier: Modifier) {
     val c = MaterialTheme.colorScheme
     val hide = app.store.settings.value.hideThumbs
     Column(modifier.clip(Round(8.dp)).clickable { app.go(Screen.Local(id)) }) {

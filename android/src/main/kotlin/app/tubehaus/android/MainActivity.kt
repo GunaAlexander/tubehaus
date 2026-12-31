@@ -204,6 +204,24 @@ class MainActivity : ComponentActivity() {
                 state.store.settings.state.map { it.pipOnLeave to it.backgroundPlay }.distinctUntilChanged(),
             ) { _, _, _ -> }.collect { if (Build.VERSION.SDK_INT >= 26) runCatching { setPictureInPictureParams(pipParams()) } }
         }
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(
+                state.player.state.map { it.playing }.distinctUntilChanged(),
+                androidx.compose.runtime.snapshotFlow { Triple(state.playback.video?.id, state.playback.video?.title, state.playback.music) },
+                state.store.settings.state.map { it.resumeAfterBoot to it.lang }.distinctUntilChanged(),
+            ) { playing, (vid, title, music), (enabled, lang) ->
+                if (!enabled || BootResume.shuttingDown) return@combine
+                val keep = tube.platform.appOnScreen || playing
+                BootResume.markRunning(
+                    this@MainActivity,
+                    running = keep,
+                    playing = playing && !music && !vid.isNullOrEmpty(),
+                    videoId = if (!music) vid.orEmpty() else "",
+                    title = if (!music) title.orEmpty() else "",
+                    lang = lang.ifEmpty { "en" },
+                )
+            }.collect {}
+        }
         setContent {
             // not the bottom: the pages run under the clear navigation bar and keep their own last rows above it
             Box(Modifier.fillMaxSize().let { if (state.fullscreen || state.pip) it else it.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top + androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)) }) { App(state) }
@@ -235,7 +253,20 @@ class MainActivity : ComponentActivity() {
         // developer builds: adb shell am start -n <app>/.MainActivity --es th_sabrcheck <video id> (results in logcat, tag THSABR)
         val check = i?.getStringExtra("th_sabrcheck")
         if (check != null && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            state.autoResumed = true
             state.scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.tubehaus.engine.sabrCheck(check) { android.util.Log.i("THSABR", it) } }
+            return
+        }
+        if (i?.getBooleanExtra(BootResume.EXTRA_BOOT_RESUME, false) == true) {
+            state.autoResumed = true
+            val vid = i.getStringExtra(BootResume.EXTRA_VIDEO_ID).orEmpty()
+            if (vid.isNotEmpty()) {
+                state.scope.launch {
+                    val target = state.store.lib.value.hist.firstOrNull { it.id == vid }?.video() ?: Video(vid, "")
+                    kotlinx.coroutines.delay(1500)
+                    state.resume(target)
+                }
+            }
             return
         }
         val text = when (i?.action) {
@@ -244,6 +275,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         val url = Regex("https?://\\S+").find(text)?.value ?: return
+        state.autoResumed = true
         state.scope.launch {
             val r = runCatching { YouTube.resolve(url) }.getOrNull() ?: return@launch
             when (r.first) {
@@ -329,8 +361,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        BootResume.shuttingDown = false
         // with Android Auto connected the picture plays again while the app is on screen (#129)
         tube.platform.appOnScreen = true
+        val set = state.store.settings.value
+        val lang = set.lang.ifEmpty { "en" }
+        BootResume.setEnabled(this, set.resumeAfterBoot, lang)
+        if (set.resumeAfterBoot) {
+            val v = state.playback.video?.takeIf { !state.playback.music }
+            BootResume.markRunning(
+                this,
+                running = true,
+                playing = state.player.state.value.playing && v != null,
+                videoId = v?.id.orEmpty(),
+                title = v?.title.orEmpty(),
+                lang = lang,
+            )
+        }
         // opening the app again (it often stays alive in the background): look for a new version
         state.checkForUpdates()
         // and what the other devices changed, when a server is connected
@@ -415,9 +462,22 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         tube.platform.appOnScreen = false
         state.store.flush()
+        val set = state.store.settings.value
+        if (set.resumeAfterBoot && !BootResume.shuttingDown) {
+            val v = state.playback.video?.takeIf { !state.playback.music }
+            val keepPlaying = state.player.state.value.playing && (set.backgroundPlay || state.pip) && v != null
+            BootResume.markRunning(
+                this,
+                running = keepPlaying,
+                playing = keepPlaying,
+                videoId = if (keepPlaying) v!!.id else "",
+                title = if (keepPlaying) v!!.title else "",
+                lang = set.lang.ifEmpty { "en" },
+            )
+        }
         // background play is off: pause when the app goes away (but not into picture-in-picture)
         // (music always keeps playing, as a music app does)
-        if (!state.store.settings.value.backgroundPlay && !state.pip && !state.playback.music) state.platform.player.pause()
+        if (!set.backgroundPlay && !state.pip && !state.playback.music) state.platform.player.pause()
     }
 
     override fun onDestroy() {

@@ -328,13 +328,16 @@ private fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
                 }
                 // "Repeat playlist" (#91): after the last video the list starts again
                 Named(tr("Repeat playlist")) {
-                    IconButton(onClick = { pb.loopList = !pb.loopList }) {
+                    IconButton(onClick = { pb.updateLoopList(!pb.loopList) }) {
                         Icon(if (pb.loopList) Sym.Repeat.fill else Sym.Repeat.outline, tr("Repeat playlist"),
                             tint = if (pb.loopList) c.primary else c.onSurfaceVariant)
                     }
                 }
-                if (queue.size > 1) Named(tr("Shuffle")) {
-                    IconButton(onClick = { pb.shuffleQueue() }) { Icon(Sym.Shuffle.outline, tr("Shuffle"), tint = c.onSurfaceVariant) }
+                if (pb.canShuffle) Named(tr("Shuffle")) {
+                    IconButton(onClick = { pb.toggleListShuffle() }) {
+                        Icon(if (pb.listShuffle) Sym.Shuffle.fill else Sym.Shuffle.outline, tr("Shuffle"),
+                            tint = if (pb.listShuffle) c.primary else c.onSurfaceVariant)
+                    }
                 }
                 // keep it: the list as a playlist of your own
                 Named(tr("Save as playlist")) {

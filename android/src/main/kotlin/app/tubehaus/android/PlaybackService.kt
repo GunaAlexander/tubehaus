@@ -56,6 +56,7 @@ class PlaybackService : MediaLibraryService() {
         val p = session?.player
         val goOn = tube.state.store.settings.value.playAfterSwipe
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0 || !goOn) {
+            BootResume.clear(this)
             p?.stop()
             stopSelf()
         }

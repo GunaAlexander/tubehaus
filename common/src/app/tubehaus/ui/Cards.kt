@@ -333,7 +333,7 @@ fun ResumeCard(app: AppState) {
         if (app.store.music.value.recent.firstOrNull()?.id == v.id) {
             app.playback.playSongs(listOf(v.song()), 0, radio = true, startSec = p[0])
             app.go(Screen.NowPlaying)
-        } else app.watch(v)
+        } else app.resume(v)
     }
     Row(
         Modifier.padding(horizontal = if (phone) 12.dp else 4.dp, vertical = 8.dp).widthIn(max = 760.dp).fillMaxWidth()

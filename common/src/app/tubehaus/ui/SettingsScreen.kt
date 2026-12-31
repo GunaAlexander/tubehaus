@@ -75,7 +75,7 @@ val UNDER_PARTS = listOf(
     "description" to "Description",
 )
 
-const val VERSION = "2.8.0"
+const val VERSION = "3.1.1"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
@@ -580,6 +580,21 @@ private fun SettingsRows(
         if (android && !app.platform.tv) r.row("player", tr("Keep playing after swiping the app away") + " background recent close") {
             Toggle(tr("Keep playing after swiping the app away"), tr("Off: swiping TubeHaus away from recent apps stops the video and closes it"), s.playAfterSwipe) { b -> set { it.copy(playAfterSwipe = b) } }
         }
+        if (android) r.row("player", tr("Resume after device restart") + " boot restart reboot autostart resume") {
+            Toggle(tr("Resume after device restart"), tr("If TubeHaus was open when the device turned off, resume it when Android starts again"), s.resumeAfterBoot) { b ->
+                set { it.copy(resumeAfterBoot = b) }
+                app.platform.syncBootResume(b)
+            }
+        }
+        if (android && !app.platform.tv && s.resumeAfterBoot) r.row("player", tr("Open automatically after restart") + " overlay display over other apps boot restart") {
+            val granted = app.platform.hasOverlayPermission()
+            Box(Modifier.padding(start = 24.dp)) {
+                SItem(
+                    tr("Open automatically after restart"),
+                    tr(if (granted) "Granted: TubeHaus opens by itself after restart" else "Optional: allow \"Display over other apps\" to open by itself, otherwise a notification is shown"),
+                ) { app.platform.openOverlaySettings() }
+            }
+        }
         r.row("player", tr("Read further ahead") + " buffer") {
             Toggle(tr("Read further ahead"), tr("About 20 minutes of the video instead of 5, for fewer stops on a fast connection. Uses more memory") +
                 if (android) " " + tr("(from the next start)") else "", s.longBuffer) { b -> set { it.copy(longBuffer = b) } }
@@ -731,6 +746,19 @@ private fun SettingsRows(
         }
         r.row("home", tr("Continue watching on Home") + " resume continue left off") {
             Toggle(tr("Continue watching on Home"), tr("Home starts with the video you stopped in the middle, even after TubeHaus was closed"), s.continueHome) { b -> set { it.copy(continueHome = b, resumeHidden = "") } }
+        }
+        if (!app.platform.tv) r.row("home", tr("Auto-play on app open") + " auto resume continue start play") {
+            Box(Modifier.padding(start = 24.dp).alpha(if (s.continueHome) 1f else 0.4f)) {
+                Toggle(
+                    tr("Auto-play on app open"),
+                    tr("Automatically resume the last unfinished video when TubeHaus opens"),
+                    s.autoResume && s.continueHome,
+                    enabled = s.continueHome,
+                ) { b -> set { it.copy(autoResume = b) } }
+            }
+        }
+        if (!app.platform.tv) r.row("home", tr("Playlists on Home") + " playlists home shelf row library") {
+            Toggle(tr("Playlists on Home"), tr("Show your playlists in a row at the top of Home"), s.homePlaylists) { b -> set { it.copy(homePlaylists = b) } }
         }
         for ((k, label) in HOME_PARTS) {
             // the greeting is only on phones and tablets; a TV's Home has only the subscriptions' and the topics' rows (TvBrowse.kt)

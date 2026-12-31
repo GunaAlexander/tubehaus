@@ -13,6 +13,7 @@ import app.tubehaus.data.Store
 import app.tubehaus.engine.InnerTube
 import app.tubehaus.engine.Remote
 import app.tubehaus.engine.Video
+import app.tubehaus.engine.song
 import app.tubehaus.engine.urlDecode
 import app.tubehaus.rec.Feed
 import app.tubehaus.rec.Recommender
@@ -441,6 +442,51 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         playback.open(v, queue, title = title, before = before)
         go(Screen.Watch(v.id))
         if (store.settings.value.startFull && !v.short && !platform.tv && !pip && !fullscreen) setFull(true)
+    }
+
+    /** prevents Settings.autoResume from firing more than once per app session (or when opened via link/boot) */
+    var autoResumed = false
+
+    /** Resumes [v] from ResumeCard, restoring its saved playlist/queue when available without restarting playback. */
+    fun resume(v: Video) {
+        if (playback.video?.id == v.id && !playback.music && playback.stream?.id == v.id) {
+            go(Screen.Watch(v.id))
+            return
+        }
+        val saved = store.resumeQueue.value.takeIf { it.videoId == v.id && (it.queue.isNotEmpty() || it.before.isNotEmpty()) }
+        if (saved == null) { watch(v); return }
+        playback.restoreResume(v, saved)
+        go(Screen.Watch(v.id))
+        if (store.settings.value.startFull && !v.short && !platform.tv && !pip && !fullscreen) setFull(true)
+    }
+
+    /** The unfinished video eligible for Continue watching / auto-resume, or null if none. */
+    fun pendingResumeVideo(): Video? {
+        val set = store.settings.value
+        if (!set.continueHome || store.noHistory || set.kids) return null
+        val m = store.lib.value.hist.firstOrNull() ?: return null
+        val p = store.lib.value.pos[m.id] ?: return null
+        val t = p.getOrNull(0) ?: 0L
+        val len = p.getOrNull(1) ?: 0L
+        if (m.live || len <= 0 || t <= 20 || t >= len - 30 || m.id == set.resumeHidden) return null
+        return m.video().takeIf { kidsAllow(it.channelId) }
+    }
+
+    /** Runs at most once per app session to auto-resume the last unfinished video/song when Settings.autoResume is on. */
+    fun tryAutoResume() {
+        if (autoResumed) return
+        autoResumed = true
+        val set = store.settings.value
+        if (!set.autoResume || platform.tv || extra || store.noHistory || set.kids || pip) return
+        if (playback.video != null || current != homeRoot) return
+        val v = pendingResumeVideo() ?: return
+        val p = store.lib.value.pos[v.id] ?: return
+        if (store.music.value.recent.firstOrNull()?.id == v.id) {
+            playback.playSongs(listOf(v.song()), 0, radio = true, startSec = p[0])
+            go(Screen.NowPlaying)
+        } else {
+            resume(v)
+        }
     }
 
     /** a downloader app (YTDLnis, Seal) takes the link; without one, say which to get */

@@ -146,6 +146,8 @@ data class Settings(
     val pipOnLeave: Boolean = true,
     /** Android: swiped away from recent apps while playing, the video goes on in the background; off, it stops and the app closes */
     val playAfterSwipe: Boolean = false,
+    /** Android: if TubeHaus was open when the device turned off, resume it when Android starts again */
+    val resumeAfterBoot: Boolean = false,
     /** calm mode: no view counts, no Shorts tab, no autoplay of the next video */
     val calm: Boolean = false,
     val dark: Int = 0,            // 0 follow system, 1 light, 2 dark
@@ -178,6 +180,10 @@ data class Settings(
     val closeToTray: Boolean = false,
     /** Home opens with the video you left in the middle, if the last one was (ui/Components.kt ResumeCard) */
     val continueHome: Boolean = true,
+    /** automatically start playing the "Continue watching" video when the app opens */
+    val autoResume: Boolean = false,
+    /** Home shows a row of your playlists near the top */
+    val homePlaylists: Boolean = false,
     /** Settings → Home page: the parts of Home switched off (ui/Home2.kt HOME_PARTS: "shorts", "interests", "subs"...) */
     val homeHidden: List<String> = emptyList(),
     /** the video whose Continue card was closed with ×: not offered again */
@@ -455,4 +461,21 @@ data class MusicData(
     val savedSorted: Boolean = false,
     /** true when the last playback session was Music (for Android Auto playback resumption) */
     val lastWasMusic: Boolean = false,
+)
+
+/** The active video playlist/queue kept on this device so ResumeCard restores it after a restart. */
+@Serializable
+data class ResumeQueue(
+    /** id of the video this queue belongs to (must match resumeVideo to be restored) */
+    val videoId: String = "",
+    /** videos played before [videoId] in the list */
+    val before: List<Meta> = emptyList(),
+    /** videos queued after [videoId] */
+    val queue: List<Meta> = emptyList(),
+    val title: String = "",
+    val ownQueue: Boolean = false,
+    val loopList: Boolean = false,
+    val shuffled: Boolean = false,
+    /** original list order before shuffle, so turning shuffle off after restart restores the real order */
+    val original: List<Meta> = emptyList(),
 )

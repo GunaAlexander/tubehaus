@@ -758,6 +758,7 @@ private fun TouchOverlay(
                 }
             }
             // phones and tablets: Screenshot and Volume boost, each one switched on in Settings
+            ShuffleButton(app) { poke() }
             AutoplaySwitch(app)
             PlayerExtras(app, st, iconSize = 24)
             if (app.platform.canPip && app.casting.link == null)
@@ -1013,6 +1014,7 @@ private fun MouseOverlay(
                 // the computer's own: speed, screenshot, picture, volume boost (each one switched on in Settings)
                 right += playerExtraButtons(app, st)
                 right += BarItem("cast") { CastButton(app, iconSize = 26) }
+                if (app.playback.canShuffle) right += BarItem("shuffle") { ShuffleButton(app, iconSize = 26) }
                 // as on YouTube's website: Autoplay just left of captions
                 right += BarItem("autoplay") { AutoplaySwitch(app) }
                 right += BarItem("captions") { CaptionsButton(app, st) {} }
@@ -1171,6 +1173,21 @@ internal fun ChaptersSheet(app: AppState, onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ShuffleButton(app: AppState, iconSize: Int = 24, onPress: () -> Unit = {}) {
+    val pb = app.playback
+    if (!pb.canShuffle) return
+    val on = pb.listShuffle
+    IconButton(onClick = { pb.toggleListShuffle(); onPress() }) {
+        Icon(
+            if (on) Sym.Shuffle.fill else Sym.Shuffle.outline,
+            tr("Shuffle"),
+            tint = if (on) accent else Color.White,
+            modifier = Modifier.size(iconSize.dp),
+        )
     }
 }
 

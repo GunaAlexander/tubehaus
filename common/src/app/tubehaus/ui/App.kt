@@ -214,6 +214,12 @@ fun App(app: AppState) {
                             DimVeil(app)
                         }
                     }
+                    val ready = !app.extra && !tv && settings.lang.isNotEmpty() &&
+                        (settings.welcomed || app.store.lib.value.subs.isNotEmpty()) &&
+                        (app.whoAsked || !app.store.people.value.askOnOpen || app.store.people.value.names.size <= 1)
+                    LaunchedEffect(ready) {
+                        if (ready) app.tryAutoResume()
+                    }
                     if (!app.extra) LaunchedEffect(Unit) {
                         app.fillSubInfo()
                         app.sync.refreshSoon()

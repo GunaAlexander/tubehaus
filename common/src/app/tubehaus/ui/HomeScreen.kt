@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,8 +40,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tubehaus.engine.Item
 import app.tubehaus.engine.Video
 import app.tubehaus.data.storeJson
@@ -180,10 +186,55 @@ fun HomeScreen(app: AppState) {
                         TextButton(onClick = { HomeCtl.show(1) }) { Text(tr("Discover")) }
                     }
                     ResumeCard(app)
+                    HomePlaylistsShelf(app)
                 }
                 NearbyBanner(app)
             },
         )
+    }
+}
+
+/** A horizontal row of the user's playlists at the top of Home (Settings → Home page → Playlists on Home). */
+@Composable
+private fun HomePlaylistsShelf(app: AppState) {
+    if (app.platform.tv) return
+    val settings by app.store.settings.state.collectAsState()
+    if (!settings.homePlaylists) return
+    val lib by app.store.lib.state.collectAsState()
+    val lists = buildList {
+        if (lib.wl.isNotEmpty()) add(Triple("wl", tr("Watch later"), lib.wl))
+        if (lib.likes.isNotEmpty()) add(Triple("likes", tr("Liked videos"), lib.likes))
+        for ((id, pl) in lib.playlists.entries.filter { !it.value.music }.sortedByDescending { it.value.updated }) {
+            add(Triple(id, pl.title, pl.items))
+        }
+    }
+    if (lists.isEmpty()) return
+    val compact = LocalCompact.current
+    val edge = if (compact) 12.dp else 0.dp
+    val cardW = when {
+        app.desk -> 240.dp
+        compact -> 160.dp
+        else -> 200.dp
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = edge, end = if (compact) 4.dp else 0.dp, top = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                tr("Playlists"), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { app.go(Screen.Playlists) }) { Text(tr("View all")) }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = edge),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+        ) {
+            items(lists, key = { it.first }) { (id, title, items) ->
+                PlaylistTile(app, id, title, items, Modifier.width(cardW))
+            }
+        }
     }
 }
 

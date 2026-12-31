@@ -192,6 +192,26 @@ class AndroidPlatform(private val app: Application) : Platform {
         catch (_: Exception) { try { app.startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
     }
 
+    override fun syncBootResume(on: Boolean) {
+        val st = runCatching { (app as TubeApp).state }.getOrNull()
+        val lang = st?.store?.settings?.value?.lang?.ifEmpty { "en" } ?: "en"
+        BootResume.setEnabled(app, on, lang)
+        if (on && appOnScreen) {
+            val v = st?.playback?.video?.takeIf { !st.playback.music }
+            val playing = st?.player?.state?.value?.playing == true && v != null
+            BootResume.markRunning(app, running = true, playing = playing, videoId = v?.id.orEmpty(), title = v?.title.orEmpty(), lang = lang)
+        }
+    }
+
+    override fun hasOverlayPermission(): Boolean = BootResume.canOpenAutomatically(app)
+
+    override fun openOverlaySettings() {
+        if (Build.VERSION.SDK_INT < 23) return
+        val pkg = Uri.parse("package:${app.packageName}")
+        runCatching { app.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .recoverCatching { app.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     override fun openExternal(url: String) {
         try {
             app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -21,8 +21,10 @@ import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
 import app.tubehaus.engine.YtError
 import app.tubehaus.rec.Learn
+import app.tubehaus.data.ResumeQueue
 import app.tubehaus.data.SongMeta
 import app.tubehaus.data.Settings
+import app.tubehaus.data.meta
 import app.tubehaus.engine.Music
 import app.tubehaus.engine.Song
 import kotlinx.coroutines.Job
@@ -93,10 +95,31 @@ class Playback(private val app: AppState) {
     var listTitle by mutableStateOf("")
         private set
     var loopList by mutableStateOf(false)
+    /** video playlist/queue shuffle: on, upcoming items play in a random order; off, restores [originalRound] */
+    var listShuffle by mutableStateOf(false)
+        private set
+    private var originalRound: List<Video> = emptyList()
+    /** true when a playlist or multi-video queue can be shuffled (or unshuffled) */
+    val canShuffle: Boolean get() = !music && (queue.size > 1 || listShuffle || (loopList && round.size > 2))
+
+    fun updateLoopList(on: Boolean) {
+        if (loopList == on) return
+        loopList = on
+        saveResumeQueue()
+    }
+
     /** the videos after [n]: the queue, or the whole list again when it starts over */
-    private fun rest(n: Video): List<Video> =
-        if (queue.isEmpty() && loopList && round.firstOrNull()?.id == n.id) round.drop(1)
-        else queue.drop(if (queue.firstOrNull()?.id == n.id) 1 else 0)
+    private fun rest(n: Video): List<Video> {
+        if (queue.isEmpty() && loopList && round.firstOrNull()?.id == n.id) {
+            if (listShuffle && round.size > 2) {
+                val shuffled = round.filter { it.id != n.id }.shuffled()
+                round = listOf(n) + shuffled
+                return shuffled
+            }
+            return round.drop(1)
+        }
+        return queue.drop(if (queue.firstOrNull()?.id == n.id) 1 else 0)
+    }
 
     // ------------------------------------------------------------------ music
     /** what plays came from the music tab: the cover instead of the picture, songs one after another */
@@ -380,16 +403,17 @@ class Playback(private val app: AppState) {
         queue = (if (mine && newQueue.isEmpty()) queue else newQueue).filter { it.id != v.id }
         ownQueue = mine && queue.isNotEmpty()
         when {
-            asSong -> { round = emptyList(); loopList = false; listTitle = "" }
+            asSong -> { round = emptyList(); loopList = false; listTitle = ""; listShuffle = false; originalRound = emptyList() }
             // going on through the same list keeps all of it; another list replaces it
             // the whole list, the videos ahead of this one too (picked from the middle of it, or its last one)
             !mine && (newQueue.isNotEmpty() || before.isNotEmpty()) ->
                 if (!(round.any { it.id == v.id } && queue.all { q -> round.any { it.id == q.id } } && before.all { b -> round.any { it.id == b.id } })) {
-                    round = before.filter { it.id != v.id } + v + queue; listTitle = title ?: ""
+                    round = before.filter { it.id != v.id } + v + queue; listTitle = title ?: ""; listShuffle = false; originalRound = emptyList()
                 } else if (title != null) listTitle = title
             mine -> if (round.none { it.id == v.id }) round = listOf(v) + queue else round = round + queue.filter { q -> round.none { it.id == q.id } }
-            round.none { it.id == v.id } -> { round = emptyList(); loopList = false; listTitle = "" }
+            round.none { it.id == v.id } -> { round = emptyList(); loopList = false; listTitle = ""; listShuffle = false; originalRound = emptyList() }
         }
+        saveResumeQueue()
         stream = null
         details = null; related = null
         error = null; errorAge = false; errorWall = false
@@ -654,7 +678,7 @@ class Playback(private val app: AppState) {
         job?.cancel()
         player.stop()
         video = null; stream = null; details = null; related = null; error = null; errorAge = false; errorWall = false; queue = emptyList(); ownQueue = false
-        round = emptyList(); loopList = false; watchedLocked = false; unwatchedAtSec = null
+        round = emptyList(); loopList = false; listShuffle = false; originalRound = emptyList(); watchedLocked = false; unwatchedAtSec = null
         segments = emptyList(); skippable = null; justSkipped = null
         music = false; songs = emptyList(); songAt = 0; radio = false; abA = -1L; abB = -1L
         picked = null
@@ -790,15 +814,21 @@ class Playback(private val app: AppState) {
         if (video == null || music) { app.watch(v); return }
         // the rest of the list this video was opened from is not a queue you made: yours starts here (#66)
         val mine = if (ownQueue) queue else emptyList()
+        if (!ownQueue) { listShuffle = false; originalRound = emptyList() }
         queue = listOf(v) + mine.filter { it.id != v.id }
         ownQueue = true
+        if (listShuffle && originalRound.none { it.id == v.id }) originalRound = originalRound + v
+        saveResumeQueue()
     }
 
     fun queueAdd(v: Video) {
         if (video == null || music) { app.watch(v); return }
         val mine = if (ownQueue) queue else emptyList()
+        if (!ownQueue) { listShuffle = false; originalRound = emptyList() }
         queue = if (mine.any { it.id == v.id }) mine else mine + v
         ownQueue = true
+        if (listShuffle && originalRound.none { it.id == v.id }) originalRound = originalRound + v
+        saveResumeQueue()
     }
 
     /** the queue reordered by hand (#85): dragged by its handle, or Move up / Move down */
@@ -807,24 +837,108 @@ class Playback(private val app: AppState) {
         if (rest.size == queue.size) return
         queue = rest.take(to.coerceIn(0, rest.size)) + v + rest.drop(to.coerceIn(0, rest.size))
         ownQueue = true
+        saveResumeQueue()
     }
 
-    /** the queue in a new order; what plays now stays */
-    fun shuffleQueue() {
-        if (queue.size < 2) return
-        queue = queue.shuffled()
-        ownQueue = true
+    /** toggles shuffle for the active video playlist/queue, restoring [originalRound] when turned off */
+    fun toggleListShuffle() {
+        val cur = video ?: return
+        if (music) return
+        if (!listShuffle) {
+            val full = round.ifEmpty { listOf(cur) + queue }
+            if (queue.size < 2 && !(loopList && full.size > 2)) return
+            originalRound = full
+            val played = full.takeWhile { it.id != cur.id }.filter { p -> queue.none { it.id == p.id } }
+            val nextItems = if (queue.size > 1) queue.shuffled() else full.filter { it.id != cur.id }.shuffled()
+            queue = nextItems
+            round = if (played.isNotEmpty() && nextItems.none { n -> played.any { it.id == n.id } }) {
+                played + cur + nextItems
+            } else {
+                listOf(cur) + nextItems
+            }
+            listShuffle = true
+            app.toast(tr("Shuffle on"))
+        } else {
+            val orig = originalRound
+            if (orig.isNotEmpty()) {
+                val idx = orig.indexOfFirst { it.id == cur.id }
+                if (idx >= 0) {
+                    round = orig
+                    queue = orig.drop(idx + 1)
+                } else {
+                    val rest = orig.filter { it.id != cur.id }
+                    round = listOf(cur) + rest
+                    queue = rest
+                }
+            }
+            originalRound = emptyList()
+            listShuffle = false
+            app.toast(tr("Shuffle off"))
+        }
+        saveResumeQueue()
     }
 
     /** the queue made by hand, gone; the list this video came from isn't brought back */
     fun clearQueue() {
         queue = emptyList()
         ownQueue = false
+        round = emptyList()
+        loopList = false
+        listTitle = ""
+        listShuffle = false
+        originalRound = emptyList()
+        saveResumeQueue()
     }
 
     fun unqueue(v: Video) {
         queue = queue.filter { it.id != v.id }
+        if (listShuffle) {
+            originalRound = originalRound.filter { it.id != v.id }
+            round = round.filter { it.id != v.id }
+            if (queue.size < 2 && !(loopList && round.size > 2) && originalRound.size < 2) {
+                listShuffle = false; originalRound = emptyList()
+            }
+        }
         if (queue.isEmpty()) ownQueue = false
+        saveResumeQueue()
+    }
+
+    private fun saveResumeQueue() {
+        if (music || store.noHistory) return
+        val cur = video ?: return
+        val hasList = queue.isNotEmpty() || round.size > 1
+        if (!hasList) {
+            if (store.resumeQueue.value.videoId.isNotEmpty()) store.resumeQueue.update { ResumeQueue() }
+            return
+        }
+        val played = (if (round.any { it.id == cur.id }) round.takeWhile { it.id != cur.id } else emptyList())
+            .filter { p -> queue.none { it.id == p.id } }
+        store.resumeQueue.update {
+            ResumeQueue(
+                videoId = cur.id,
+                before = played.takeLast(250).map { it.meta() },
+                queue = queue.take(250).map { it.meta() },
+                title = listTitle,
+                ownQueue = ownQueue,
+                loopList = loopList,
+                shuffled = listShuffle,
+                original = if (listShuffle) originalRound.take(500).map { it.meta() } else emptyList(),
+            )
+        }
+    }
+
+    /** Restores a video along with the saved playlist/queue (same order, shuffle state and resume position). */
+    fun restoreResume(v: Video, saved: ResumeQueue) {
+        val before = saved.before.map { it.video() }.filter { it.id != v.id }
+        val nextQueue = saved.queue.map { it.video() }.filter { it.id != v.id }
+        openVideo(v, nextQueue, startSec = null, asSong = false, title = saved.title.ifEmpty { null }, before = before)
+        ownQueue = saved.ownQueue && queue.isNotEmpty()
+        loopList = saved.loopList
+        if (saved.shuffled && saved.original.isNotEmpty()) {
+            originalRound = saved.original.map { it.video() }
+            listShuffle = true
+        }
+        saveResumeQueue()
     }
 
     fun addToQueue(s: Song) {
