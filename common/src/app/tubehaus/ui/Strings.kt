@@ -6070,6 +6070,8 @@ private val PT by lazy { mapOf(
     "In full screen, swipe up or down on the left for brightness, on the right for volume" to "Em tela cheia, deslize para cima ou para baixo à esquerda para o brilho e à direita para o volume",
     "Full screen when turned sideways" to "Tela cheia ao virar o celular",
     "Turning the phone sideways while a video plays goes full screen" to "Virar o celular enquanto um vídeo toca abre a tela cheia",
+    "Start videos in full screen" to "Iniciar vídeos em tela cheia",
+    "Open videos straight in full screen instead of the watch page" to "Abrir vídeos direto em tela cheia em vez da página do vídeo",
     "Cast button" to "Botão de transmitir",
     "The AirPlay or cast button on the player" to "O botão AirPlay ou de transmitir no player",
     "Music tab" to "Aba Música",

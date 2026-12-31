@@ -2,6 +2,7 @@ package app.tubehaus.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import app.tubehaus.engine.YouTube
+import app.tubehaus.engine.ServerVideo
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.AiSlop
 import kotlinx.coroutines.withContext
@@ -782,13 +783,41 @@ private fun SmallRailItem(icon: ImageVector, label: String, selected: Boolean, o
 /** Full screen; on a wide screen the comments can open beside the video (the button at the top right). */
 @Composable
 private fun FullscreenWatch(app: AppState) {
+    val pb = app.playback
+    val st by app.player.state.collectAsState()
+    val v = pb.video
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        val token = app.playback.details?.commentsToken?.takeIf { !app.store.settings.value.hideComments }
+        val token = pb.details?.commentsToken?.takeIf { !app.store.settings.value.hideComments }
         val canSide = maxWidth > 600.dp && token != null
         val panel = minOf(400.dp, maxWidth * 0.35f)
         CompositionLocalProvider(LocalSideComments provides canSide) {
             Row(Modifier.fillMaxSize()) {
-                VideoArea(app, Modifier.weight(1f).fillMaxHeight(), fullscreen = true)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when {
+                        pb.error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(pb.error!!, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (pb.errorAge) androidx.compose.material3.Button(onClick = { app.platform.openExternal("https://www.youtube.com/watch?v=" + (v?.id ?: "")) },
+                                modifier = Modifier.padding(top = 12.dp)) { Text(tr("Open on YouTube")) }
+                            else androidx.compose.material3.Button(onClick = { pb.retry() }, modifier = Modifier.padding(top = 12.dp)) { Text(tr("Try again")) }
+                            if (pb.errorWall) {
+                                Text(tr("Most VPN apps can leave chosen apps out (split tunnelling): leave TubeHaus out and it plays while the VPN stays on. With your own TubeHaus server connected, it plays through the server instead."),
+                                    color = Color.White.copy(alpha = 0.75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                                if (app.platform.canVpnSettings) androidx.compose.material3.TextButton(onClick = { app.platform.openVpnSettings() }) { Text(tr("VPN settings"), color = Color.White) }
+                                if (!ServerVideo.on) androidx.compose.material3.TextButton(onClick = { app.go(Screen.Settings) }) { Text(tr("Connect a TubeHaus server"), color = Color.White) }
+                            }
+                        }
+                        pb.loading || st.videoId != v?.id -> {
+                            if (v != null && !app.store.settings.value.hideThumbs) Img(v.thumbHigh, Modifier.fillMaxSize())
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                        }
+                        else -> VideoArea(app, Modifier.fillMaxSize(), fullscreen = true)
+                    }
+                    if (pb.error != null || pb.loading || st.videoId != v?.id) {
+                        IconButton(onClick = { app.back() }, modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 4.dp, vertical = 8.dp)) {
+                            Icon(Sym.ArrowBack.fill, tr("Back"), tint = Color.White)
+                        }
+                    }
+                }
                 if (canSide && app.fsComments) {
                     Surface(Modifier.width(panel).fillMaxHeight(), color = MaterialTheme.colorScheme.background) {
                         CommentsPanel(app, token!!) { app.fsComments = false }

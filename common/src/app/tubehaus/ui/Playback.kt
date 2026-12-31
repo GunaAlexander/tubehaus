@@ -454,6 +454,7 @@ class Playback(private val app: AppState) {
                     return@launch
                 }
                 stream = s
+                app.syncFullOrientation()
                 // the player response knows the exact channel and length; its title is the uploaded one, so the
                 // watch page's or the list's (in the app's language) comes first (#384)
                 video = v.copy(
@@ -647,6 +648,7 @@ class Playback(private val app: AppState) {
 
     /** close the video entirely */
     fun close() {
+        if (app.fullscreen) app.setFull(false)
         cancelUpNext()
         finishCurrent()
         job?.cancel()

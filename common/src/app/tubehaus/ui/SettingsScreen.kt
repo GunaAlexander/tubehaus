@@ -531,6 +531,9 @@ private fun SettingsRows(
         if (touch && !app.platform.tv) r.row("player", tr("Full screen when turned sideways") + " rotate landscape") {
             Toggle(tr("Full screen when turned sideways"), tr("Turning the phone sideways while a video plays goes full screen"), s.rotateFull) { b -> set { it.copy(rotateFull = b) } }
         }
+        if (!app.platform.tv) r.row("player", tr("Start videos in full screen") + " fullscreen full screen open") {
+            Toggle(tr("Start videos in full screen"), tr("Open videos straight in full screen instead of the watch page"), s.startFull) { b -> set { it.copy(startFull = b) } }
+        }
         if (app.platform.airplay != null || app.platform.caster != null) r.row("player", tr("Cast button") + " airplay cast tv") {
             Toggle(tr("Cast button"), tr("The AirPlay or cast button on the player"), !s.hideCastButton) { b -> set { it.copy(hideCastButton = !b) } }
         }

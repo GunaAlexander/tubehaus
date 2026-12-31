@@ -325,6 +325,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     private val tabPages = mutableMapOf<Screen, List<Screen>>()
 
     fun go(s: Screen) {
+        if (fullscreen && s !is Screen.Watch) setFull(false)
         ahead.clear()
         // a channel opened anew starts on its first tab
         if (s is Screen.Channel) { channelTabs.remove(s.id); keptPages.keys.removeAll { k -> ((k as? Pair<*, *>)?.second as? Triple<*, *, *> ?: k as? Triple<*, *, *>)?.first == s.id } }
@@ -353,6 +354,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
      */
     fun goUnder(root: Screen, s: Screen) {
         if (s == root) { go(root); return }
+        if (fullscreen && s !is Screen.Watch) setFull(false)
         ahead.clear()
         lastMove = if (stack.firstOrNull() == root) 1 else 0
         stack.clear(); stack.add(root); stack.add(s)
@@ -375,10 +377,21 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         return false
     }
 
+    private var fullPortrait = false
+
     fun setFull(on: Boolean) {
         fullscreen = on
-        if (on) platform.fullscreenPortrait(playback.stream?.video?.maxByOrNull { it.height }?.let { it.height > it.width } == true)
+        val portrait = on && playback.stream?.video?.maxByOrNull { it.height }?.let { it.height > it.width } == true
+        fullPortrait = portrait
+        if (on) platform.fullscreenPortrait(portrait)
         platform.setFullscreen(on)
+    }
+
+    /** updates full-screen orientation once the stream's dimensions arrive (e.g. vertical video with [Settings.startFull]) */
+    internal fun syncFullOrientation() {
+        if (!fullscreen || !platform.touch) return
+        val portrait = playback.stream?.video?.maxByOrNull { it.height }?.let { it.height > it.width } == true
+        if (portrait != fullPortrait) setFull(true)
     }
 
     /** the TV has asked "Who's watching?" since it opened (or there is only one person) */
@@ -427,6 +440,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         if (playback.video?.id == v.id && !playback.music && playback.stream?.id == v.id) { go(Screen.Watch(v.id)); return }
         playback.open(v, queue, title = title, before = before)
         go(Screen.Watch(v.id))
+        if (store.settings.value.startFull && !v.short && !platform.tv && !pip && !fullscreen) setFull(true)
     }
 
     /** a downloader app (YTDLnis, Seal) takes the link; without one, say which to get */

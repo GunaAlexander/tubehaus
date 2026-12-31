@@ -129,6 +129,8 @@ data class Settings(
     val haptics: Boolean = true,
     /** phones: turning sideways while a video plays goes full screen, upright leaves it (#58) */
     val rotateFull: Boolean = true,
+    /** open normal videos straight in full screen (off: the watch page) */
+    val startFull: Boolean = false,
     /** hidden by choice (#57): the Music tab, the AirPlay/cast button on the player, the logo in the top bar */
     val hideMusicTab: Boolean = false,
     val hideCastButton: Boolean = false,
